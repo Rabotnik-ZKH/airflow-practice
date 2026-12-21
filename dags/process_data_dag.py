@@ -46,16 +46,16 @@ def _file_has_rows(file_path: str) -> bool:
 
 
 @dag(
-    schedule="@daily",          # Use None to run only when triggered manually
+    schedule=None,
     start_date=datetime(2026, 1, 1),
-    catchup=False,              # Don't run missed past dates automatically
+    catchup=False,
     tags=["demo"],
 )
 def process_data_dag():
 
     @task.sensor(
         poke_interval=10,
-        timeout=300,
+        timeout=60 * 60,
         mode="poke",
     )
     def wait_for_file() -> PokeReturnValue:
@@ -73,7 +73,7 @@ def process_data_dag():
             logger.error("File is empty")
             return "log_empty_file"
         logger.info("File contains data")
-        return "process_data.replace_null_with_dash"
+        return "process_data.remove_unnecessary_characters"
 
     @task.bash
     def log_empty_file() -> str:
@@ -82,13 +82,22 @@ def process_data_dag():
     @task_group(group_id="process_data")
     def process_data_group(file_path: str):
         @task
-        def replace_null_with_dash(source_path: str) -> str:
-            logger.info(f"Replacing null values in {source_path}")
+        def remove_unnecessary_characters(source_path: str) -> str:
             df = pd.read_csv(source_path)
-            df = df.replace("null", pd.NA).fillna("-")
+            df["content"] = df["content"].map(_strip_to_text_and_punctuation)
+            logger.info("Removed unnecessary characters from the content column")
             return _write_processed(df)
 
         @task
+        def replace_null_with_dash(source_path: str) -> str:
+            logger.info(f"Replacing null and empty values in {source_path}")
+            df = pd.read_csv(source_path)
+            df = df.replace("null", pd.NA)
+            df = df.replace(r"^\s*$", pd.NA, regex=True)
+            df = df.fillna("-")
+            return _write_processed(df)
+
+        @task(outlets=[processed_reviews])
         def sort_data_by_created_date(source_path: str) -> str:
             df = pd.read_csv(source_path)
             if "at" in df.columns:
@@ -96,16 +105,9 @@ def process_data_dag():
             logger.info("Sorting by created_date, newest first")
             return _write_processed(df.sort_values(by="created_date", ascending=False))
 
-        @task(outlets=[processed_reviews])
-        def remove_unnecessary_characters(source_path: str) -> str:
-            df = pd.read_csv(source_path)
-            df["content"] = df["content"].map(_strip_to_text_and_punctuation)
-            logger.info("Removed unnecessary characters from the content column")
-            return _write_processed(df)
-
-        replaced = replace_null_with_dash(file_path)
-        sorted_data = sort_data_by_created_date(replaced)
-        remove_unnecessary_characters(sorted_data)
+        cleaned = remove_unnecessary_characters(file_path)
+        replaced = replace_null_with_dash(cleaned)
+        sort_data_by_created_date(replaced)
 
     source_path = wait_for_file()
     chosen = branch(source_path)

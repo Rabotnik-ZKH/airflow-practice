@@ -19,7 +19,7 @@ def _documents(df: pd.DataFrame) -> list[dict]:
     df = df.drop(columns=["score"])
     df["created_date"] = pd.to_datetime(df["created_date"], errors="coerce")
     # Blank cells come back as NaN. Keep content a string so $strLenCP can run.
-    df["content"] = df["content"].fillna("")
+    df["content"] = df["content"].fillna("-")
 
     documents: list[dict] = []
     for record in df.to_dict(orient="records"):

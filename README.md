@@ -12,7 +12,7 @@ docker compose up -d
 
 Airflow UI: [http://localhost:8080](http://localhost:8080) (user `airflow`, password `airflow`).
 
-Unpause `process_data_dag` and `load_processed_data`, then trigger `process_data_dag`. The load DAG runs when the processing DAG publishes the `processed_tiktok_reviews` asset.
+Unpause `process_data_dag` and `load_processed_data`, then trigger `process_data_dag`. The DAG has no timetable: it runs only when triggered. The file sensor waits up to one hour for `tiktok_google_play_reviews.csv`. The load DAG runs when the processing DAG publishes the `processed_tiktok_reviews` asset.
 
 ## Input file
 
@@ -25,11 +25,13 @@ Put the source CSV at `input/tiktok_google_play_reviews.csv`. That folder is mou
 `process_data_dag` (`dags/process_data_dag.py`) waits for the CSV, then branches:
 
 - an empty file runs `log_empty_file`, which echoes that the file is empty
-- a file with rows runs the `process_data` task group: replace nulls (including the literal `null`) with `-`, rename `at` to `created_date` and sort newest first, then strip emoji and other symbols from `content`
+- a file with rows runs the `process_data` task group: strip emoji and other symbols from `content`, replace nulls, the literal `null`, and empty strings with `-`, then rename `at` to `created_date` and sort newest first
 
 ![process_data_dag graph](docs/process_data_dag.png)
 
 `load_processed_data` (`dags/load_processed_data_dag.py`) is scheduled on that asset. It clears `tiktok.reviews`, then inserts the rows again, so a second run replaces the collection instead of appending. `score` is stored as a numeric `rating`, and `created_date` is stored as a BSON date.
+
+![load_processed_data graph](docs/load_processed_data.png)
 
 ## MongoDB
 
