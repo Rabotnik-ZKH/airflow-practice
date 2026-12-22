@@ -8,11 +8,16 @@ from airflow.sdk import dag, task, task_group
 from pathlib import Path
 from airflow.sdk.bases.sensor import PokeReturnValue
 
-from pipeline_constants import PROCESSED_REVIEWS_PATH, processed_reviews
+from pipeline_constants import (
+    PROCESS_DATA_CSV_READ_CHUNK_SIZE,
+    PROCESSED_REVIEWS_PATH,
+    WAIT_FOR_FILE_SENSOR_POKE_INTERVAL_SECONDS,
+    WAIT_FOR_FILE_SENSOR_TIMEOUT_SECONDS,
+    processed_reviews,
+)
 
 
 logger = logging.getLogger("airflow.task")
-_CHUNK_SIZE = 50_000
 
 
 def _write_processed(df: pd.DataFrame) -> str:
@@ -64,8 +69,8 @@ def _file_has_rows(file_path: str) -> bool:
 def process_data_dag():
 
     @task.sensor(
-        poke_interval=10,
-        timeout=60 * 60,
+        poke_interval=WAIT_FOR_FILE_SENSOR_POKE_INTERVAL_SECONDS,
+        timeout=WAIT_FOR_FILE_SENSOR_TIMEOUT_SECONDS,
         mode="poke",
     )
     def wait_for_file() -> PokeReturnValue:
@@ -95,7 +100,7 @@ def process_data_dag():
         def remove_unnecessary_characters(source_path: str) -> str:
             first_chunk = True
             rows_written = 0
-            for chunk in pd.read_csv(source_path, chunksize=_CHUNK_SIZE):
+            for chunk in pd.read_csv(source_path, chunksize=PROCESS_DATA_CSV_READ_CHUNK_SIZE):
                 chunk["content"] = chunk["content"].map(_strip_to_text_and_punctuation)
                 _write_chunk(chunk, PROCESSED_REVIEWS_PATH, first_chunk)
                 rows_written += len(chunk)
@@ -114,7 +119,7 @@ def process_data_dag():
             first_chunk = True
             rows_written = 0
             try:
-                for chunk in pd.read_csv(source, chunksize=_CHUNK_SIZE):
+                for chunk in pd.read_csv(source, chunksize=PROCESS_DATA_CSV_READ_CHUNK_SIZE):
                     chunk = chunk.replace("null", pd.NA)
                     chunk = chunk.replace(r"^\s*$", pd.NA, regex=True)
                     chunk = chunk.fillna("-")

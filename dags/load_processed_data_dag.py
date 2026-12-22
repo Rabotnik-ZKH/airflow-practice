@@ -5,7 +5,11 @@ from datetime import datetime
 from airflow.providers.mongo.hooks.mongo import MongoHook
 from airflow.sdk import dag, task
 
-from pipeline_constants import PROCESSED_REVIEWS_PATH, processed_reviews
+from pipeline_constants import (
+    LOAD_PROCESSED_DATA_MONGO_INSERT_BATCH_SIZE,
+    PROCESSED_REVIEWS_PATH,
+    processed_reviews,
+)
 
 logger = logging.getLogger("airflow.task")
 
@@ -52,10 +56,10 @@ def load_processed_data():
             mongo_db="tiktok",
         )
         logger.info(f"Cleared {deleted.deleted_count} existing reviews")
-        for start in range(0, len(documents), 5000):
+        for start in range(0, len(documents), LOAD_PROCESSED_DATA_MONGO_INSERT_BATCH_SIZE):
             hook.insert_many(
                 mongo_collection="reviews",
-                docs=documents[start : start + 5000],
+                docs=documents[start : start + LOAD_PROCESSED_DATA_MONGO_INSERT_BATCH_SIZE],
                 mongo_db="tiktok",
             )
         logger.info(f"Loaded {len(documents)} rows into tiktok.reviews")
