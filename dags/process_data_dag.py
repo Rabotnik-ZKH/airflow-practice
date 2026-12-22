@@ -12,6 +12,7 @@ from pipeline_constants import PROCESSED_REVIEWS_PATH, processed_reviews
 
 
 logger = logging.getLogger("airflow.task")
+_CHUNK_SIZE = 50_000
 
 
 def _write_processed(df: pd.DataFrame) -> str:
@@ -19,6 +20,16 @@ def _write_processed(df: pd.DataFrame) -> str:
     df.to_csv(PROCESSED_REVIEWS_PATH, index=False)
     logger.info(f"Wrote {len(df)} rows to {PROCESSED_REVIEWS_PATH}")
     return str(PROCESSED_REVIEWS_PATH)
+
+
+def _write_chunk(df: pd.DataFrame, path: Path, first_chunk: bool) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(
+        path,
+        index=False,
+        mode="w" if first_chunk else "a",
+        header=first_chunk,
+    )
 
 # Letters, numbers, punctuation, and separators. Emoji and other symbols are dropped.
 _TEXT_CATEGORIES = {"L", "N", "P", "Z"}
@@ -82,19 +93,40 @@ def process_data_dag():
     def process_data_group(file_path: str):
         @task
         def remove_unnecessary_characters(source_path: str) -> str:
-            df = pd.read_csv(source_path)
-            df["content"] = df["content"].map(_strip_to_text_and_punctuation)
-            logger.info("Removed unnecessary characters from the content column")
-            return _write_processed(df)
+            first_chunk = True
+            rows_written = 0
+            for chunk in pd.read_csv(source_path, chunksize=_CHUNK_SIZE):
+                chunk["content"] = chunk["content"].map(_strip_to_text_and_punctuation)
+                _write_chunk(chunk, PROCESSED_REVIEWS_PATH, first_chunk)
+                rows_written += len(chunk)
+                first_chunk = False
+            logger.info(
+                "Removed unnecessary characters from the content column; wrote %s rows",
+                rows_written,
+            )
+            return str(PROCESSED_REVIEWS_PATH)
 
         @task
         def replace_null_with_dash(source_path: str) -> str:
             logger.info(f"Replacing null and empty values in {source_path}")
-            df = pd.read_csv(source_path)
-            df = df.replace("null", pd.NA)
-            df = df.replace(r"^\s*$", pd.NA, regex=True)
-            df = df.fillna("-")
-            return _write_processed(df)
+            source = Path(source_path)
+            temp_path = source.with_suffix(".tmp.csv")
+            first_chunk = True
+            rows_written = 0
+            try:
+                for chunk in pd.read_csv(source, chunksize=_CHUNK_SIZE):
+                    chunk = chunk.replace("null", pd.NA)
+                    chunk = chunk.replace(r"^\s*$", pd.NA, regex=True)
+                    chunk = chunk.fillna("-")
+                    _write_chunk(chunk, temp_path, first_chunk)
+                    rows_written += len(chunk)
+                    first_chunk = False
+                temp_path.replace(source)
+            finally:
+                if temp_path.exists():
+                    temp_path.unlink()
+            logger.info("Wrote %s rows to %s", rows_written, source)
+            return str(source)
 
         @task(outlets=[processed_reviews])
         def sort_data_by_created_date(source_path: str) -> str:
