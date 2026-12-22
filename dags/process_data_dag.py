@@ -4,15 +4,14 @@ import unicodedata
 import pandas as pd
 
 from datetime import datetime
-from airflow.sdk import Asset, dag, task, task_group
+from airflow.sdk import dag, task, task_group
 from pathlib import Path
 from airflow.sdk.bases.sensor import PokeReturnValue
 
+from pipeline_constants import PROCESSED_REVIEWS_PATH, processed_reviews
+
 
 logger = logging.getLogger("airflow.task")
-
-processed_reviews = Asset("processed_tiktok_reviews")
-PROCESSED_REVIEWS_PATH = Path("/opt/airflow/input/processed/tiktok_reviews.csv")
 
 
 def _write_processed(df: pd.DataFrame) -> str:

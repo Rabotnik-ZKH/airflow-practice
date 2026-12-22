@@ -3,14 +3,11 @@ import pandas as pd
 
 from datetime import datetime
 from airflow.providers.mongo.hooks.mongo import MongoHook
-from airflow.sdk import Asset, dag, task
+from airflow.sdk import dag, task
+
+from pipeline_constants import PROCESSED_REVIEWS_PATH, processed_reviews
 
 logger = logging.getLogger("airflow.task")
-
-# Airflow 3 name for a Dataset. The same URI must be an outlet of the
-# last task in process_data_dag before an update can trigger this DAG.
-processed_reviews = Asset("processed_tiktok_reviews")
-PROCESSED_REVIEWS_PATH = "/opt/airflow/input/processed/tiktok_reviews.csv"
 
 
 def _documents(df: pd.DataFrame) -> list[dict]:
