@@ -35,16 +35,16 @@ Put the source CSV at `input/tiktok_google_play_reviews.csv`. That folder is mou
 
 ## MongoDB
 
-MongoDB 7 is published on `localhost:27017`. The Airflow connection is `mongo_default`:
+MongoDB 7 from this project is published on `localhost:27018`, so it does not collide with a local MongoDB on `27017`. Inside Docker, Airflow still uses host `mongo` and port `27017`. The Airflow connection is `mongo_default`:
 
 ```text
 mongo://mongo:27017/tiktok
 ```
 
-Database `tiktok`, collection `reviews`. In `mongosh`:
+Database `tiktok`, collection `reviews`. From the host, including MongoDB Compass:
 
 ```bash
-mongosh mongodb://localhost:27017/tiktok
+mongosh mongodb://localhost:27018/tiktok
 ```
 
 ## Aggregations
